@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"gorm-users-crud/internal/client"
 	"gorm-users-crud/internal/dto"
 	"gorm-users-crud/internal/model"
 	"gorm-users-crud/internal/repository"
@@ -30,14 +31,17 @@ type UserService interface {
 	AddCity(ctx context.Context, id uint, request dto.AddCityRequest) error
 	ListCities(ctx context.Context, id uint) ([]dto.CityResponse, error)
 	DeleteCity(ctx context.Context, id uint, cityId uint) error
+	GetUserWeather(ctx context.Context, id uint) ([]dto.UserCityWeatherResponse, error)
+	GetUserWeatherHistory(ctx context.Context, id uint, city string, limit int) ([]dto.WeatherHistoryResponse, error)
 }
 
 type userService struct {
-	repo repository.UserRepository
+	repo          repository.UserRepository
+	weatherClient client.WeatherProvider
 }
 
-func NewUserService(repo repository.UserRepository) UserService {
-	return &userService{repo: repo}
+func NewUserService(repo repository.UserRepository, weatherClient client.WeatherProvider) UserService {
+	return &userService{repo: repo, weatherClient: weatherClient}
 }
 
 func (s *userService) CreateUser(ctx context.Context, request dto.CreateUserRequest) (*dto.UserResponse, error) {
@@ -164,6 +168,64 @@ func (s *userService) DeleteCity(ctx context.Context, id uint, cityId uint) erro
 		return ErrInvalidCityID
 	}
 	return s.repo.DeleteCity(ctx, id, cityId)
+}
+
+func (s *userService) GetUserWeather(ctx context.Context, id uint) ([]dto.UserCityWeatherResponse, error) {
+	cities, err := s.repo.ListCities(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]dto.UserCityWeatherResponse, 0, len(cities))
+	history := make([]model.WeatherHistory, 0, len(cities))
+	for _, city := range cities {
+		weather, weatherErr := s.weatherClient.GetCityWeather(ctx, city.Name)
+		if weatherErr != nil {
+			return nil, weatherErr
+		}
+		result = append(result, dto.UserCityWeatherResponse{
+			City:        city.Name,
+			Temperature: weather.Temperature,
+			Description: weather.Description,
+		})
+		history = append(history, model.WeatherHistory{
+			UserID:      id,
+			City:        city.Name,
+			Temperature: weather.Temperature,
+			Description: weather.Description,
+		})
+	}
+
+	if err = s.repo.CreateWeatherHistory(ctx, history); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func (s *userService) GetUserWeatherHistory(ctx context.Context, id uint, city string, limit int) ([]dto.WeatherHistoryResponse, error) {
+	if limit < 1 {
+		limit = 10
+	}
+
+	history, err := s.repo.ListWeatherHistory(ctx, id, city, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]dto.WeatherHistoryResponse, 0, len(history))
+	for _, item := range history {
+		result = append(result, dto.WeatherHistoryResponse{
+			ID:          item.ID,
+			UserID:      item.UserID,
+			City:        item.City,
+			Temperature: item.Temperature,
+			Description: item.Description,
+			RequestedAt: item.RequestedAt,
+		})
+	}
+
+	return result, nil
 }
 
 func validateCreateRequest(request dto.CreateUserRequest) error {

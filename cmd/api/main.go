@@ -3,7 +3,9 @@ package main
 import (
 	"log"
 	"net/http"
+	"time"
 
+	"gorm-users-crud/internal/client"
 	"gorm-users-crud/internal/config"
 	"gorm-users-crud/internal/database"
 	appHandler "gorm-users-crud/internal/handler"
@@ -27,7 +29,8 @@ func main() {
 	}
 
 	userRepo := repository.NewUserRepository(db)
-	userService := service.NewUserService(userRepo)
+	weatherClient := client.NewWeatherClient(&http.Client{Timeout: 10 * time.Second})
+	userService := service.NewUserService(userRepo, weatherClient)
 	userHandler := appHandler.NewUserHandler(userService)
 
 	r := chi.NewRouter()

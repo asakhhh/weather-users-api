@@ -23,17 +23,16 @@ func NewUserHandler(service service.UserService) *UserHandler {
 
 func (h *UserHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/users", func(r chi.Router) {
-		// users
 		r.Post("/", h.CreateUser)
 		r.Get("/", h.ListUsers)
 		r.Get("/{id}", h.GetUserByID)
 		r.Put("/{id}", h.UpdateUser)
 		r.Delete("/{id}", h.DeleteUser)
-
-		// cities
 		r.Post("/{id}/cities", h.AddCity)
 		r.Get("/{id}/cities", h.ListCities)
 		r.Delete("/{id}/cities/{city_id}", h.DeleteCity)
+		r.Get("/{id}/weather", h.GetUserWeather)
+		r.Get("/{id}/weather/history", h.GetUserWeatherHistory)
 	})
 }
 
@@ -172,6 +171,48 @@ func (h *UserHandler) DeleteCity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *UserHandler) GetUserWeather(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"))
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	response, err := h.service.GetUserWeather(r.Context(), id)
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, response)
+}
+
+func (h *UserHandler) GetUserWeatherHistory(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"))
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	limit := 10
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		parsedLimit, parseErr := strconv.Atoi(rawLimit)
+		if parseErr != nil || parsedLimit < 1 {
+			respondError(w, http.StatusBadRequest, "invalid limit")
+			return
+		}
+		limit = parsedLimit
+	}
+
+	response, err := h.service.GetUserWeatherHistory(r.Context(), id, r.URL.Query().Get("city"), limit)
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, response)
 }
 
 func (h *UserHandler) handleError(w http.ResponseWriter, err error) {

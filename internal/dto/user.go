@@ -34,3 +34,18 @@ type CityResponse struct {
 	ID   uint   `json:"id"`
 	Name string `json:"name"`
 }
+
+type UserCityWeatherResponse struct {
+	City        string  `json:"city"`
+	Temperature float64 `json:"temperature"`
+	Description string  `json:"description"`
+}
+
+type WeatherHistoryResponse struct {
+	ID          uint    `json:"id"`
+	UserID      uint    `json:"user_id"`
+	City        string  `json:"city"`
+	Temperature float64 `json:"temperature"`
+	Description string  `json:"description"`
+	RequestedAt int64   `json:"requested_at"`
+}
