@@ -1,0 +1,31 @@
+package dto
+
+type CreateUserRequest struct {
+	Email        string `json:"email"`
+	PasswordHash string `json:"password_hash"`
+	FirstName    string `json:"first_name"`
+	LastName     string `json:"last_name"`
+	IsActive     *bool  `json:"is_active"`
+}
+
+type UpdateUserRequest struct {
+	Email        string `json:"email"`
+	PasswordHash string `json:"password_hash"`
+	FirstName    string `json:"first_name"`
+	LastName     string `json:"last_name"`
+	IsActive     *bool  `json:"is_active"`
+}
+
+type UserResponse struct {
+	ID        uint   `json:"id"`
+	Email     string `json:"email"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	IsActive  bool   `json:"is_active"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+type AddCityRequest struct {
+	CityID uint `json:"city_id"`
+}

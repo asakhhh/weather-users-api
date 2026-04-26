@@ -1,0 +1,52 @@
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"gorm-users-crud/internal/config"
+	"gorm-users-crud/internal/database"
+	appHandler "gorm-users-crud/internal/handler"
+	appMiddleware "gorm-users-crud/internal/middleware"
+	"gorm-users-crud/internal/repository"
+	"gorm-users-crud/internal/service"
+
+	"github.com/go-chi/chi/v5"
+	chiMiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/joho/godotenv"
+)
+
+func main() {
+	_ = godotenv.Load()
+
+	cfg := config.Load()
+
+	db, err := database.New(cfg)
+	if err != nil {
+		log.Fatalf("database init error: %v", err)
+	}
+
+	userRepo := repository.NewUserRepository(db)
+	userService := service.NewUserService(userRepo)
+	userHandler := appHandler.NewUserHandler(userService)
+
+	r := chi.NewRouter()
+	r.Use(chiMiddleware.RequestID)
+	r.Use(chiMiddleware.Recoverer)
+	r.Use(appMiddleware.Logger)
+
+	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+
+	r.Route("/api/v1", func(api chi.Router) {
+		userHandler.RegisterRoutes(api)
+	})
+
+	addr := ":" + cfg.AppPort
+	log.Printf("server started on %s", addr)
+	if err = http.ListenAndServe(addr, r); err != nil {
+		log.Fatalf("server stopped: %v", err)
+	}
+}
