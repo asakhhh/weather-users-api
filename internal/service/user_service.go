@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 
 	"gorm-users-crud/internal/client"
 	"gorm-users-crud/internal/dto"
@@ -38,6 +39,12 @@ type UserService interface {
 type userService struct {
 	repo          repository.UserRepository
 	weatherClient client.WeatherProvider
+}
+
+type cityWeatherResult struct {
+	city    model.City
+	weather *client.CityWeather
+	err     error
 }
 
 func NewUserService(repo repository.UserRepository, weatherClient client.WeatherProvider) UserService {
@@ -176,23 +183,36 @@ func (s *userService) GetUserWeather(ctx context.Context, id uint) ([]dto.UserCi
 		return nil, err
 	}
 
+	ch := make(chan cityWeatherResult, len(cities))
+	var wg sync.WaitGroup
+	for _, city := range cities {
+		city := city
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			weather, weatherErr := s.weatherClient.GetCityWeather(ctx, city.Name)
+			ch <- cityWeatherResult{city: city, weather: weather, err: weatherErr}
+		}()
+	}
+	wg.Wait()
+	close(ch)
+
 	result := make([]dto.UserCityWeatherResponse, 0, len(cities))
 	history := make([]model.WeatherHistory, 0, len(cities))
-	for _, city := range cities {
-		weather, weatherErr := s.weatherClient.GetCityWeather(ctx, city.Name)
-		if weatherErr != nil {
-			return nil, weatherErr
+	for item := range ch {
+		if item.err != nil {
+			return nil, item.err
 		}
 		result = append(result, dto.UserCityWeatherResponse{
-			City:        city.Name,
-			Temperature: weather.Temperature,
-			Description: weather.Description,
+			City:        item.city.Name,
+			Temperature: item.weather.Temperature,
+			Description: item.weather.Description,
 		})
 		history = append(history, model.WeatherHistory{
 			UserID:      id,
-			City:        city.Name,
-			Temperature: weather.Temperature,
-			Description: weather.Description,
+			City:        item.city.Name,
+			Temperature: item.weather.Temperature,
+			Description: item.weather.Description,
 		})
 	}
 
