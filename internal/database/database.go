@@ -19,8 +19,8 @@ func New(cfg config.Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("open gorm connection: %w", err)
 	}
 
-	if err = db.AutoMigrate(&model.User{}); err != nil {
-		return nil, fmt.Errorf("auto migrate users: %w", err)
+	if err = db.AutoMigrate(&model.User{}, &model.City{}, &model.UserCity{}); err != nil {
+		return nil, fmt.Errorf("auto migrate models: %w", err)
 	}
 
 	return db, nil

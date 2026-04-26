@@ -23,6 +23,8 @@ type UserRepository interface {
 
 	ExistsCityById(ctx context.Context, id uint) (bool, error)
 	AddCity(ctx context.Context, id uint, cityId uint) error
+	ListCities(ctx context.Context, id uint) ([]model.City, error)
+	DeleteCity(ctx context.Context, id uint, cityId uint) error
 }
 
 type userRepository struct {
@@ -109,5 +111,75 @@ func (r *userRepository) ExistsCityById(ctx context.Context, id uint) (bool, err
 }
 
 func (r *userRepository) AddCity(ctx context.Context, id uint, cityId uint) error {
-	
+	var userCount int64
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Count(&userCount).Error; err != nil {
+		return err
+	}
+	if userCount == 0 {
+		return ErrUserNotFound
+	}
+
+	var cityCount int64
+	if err := r.db.WithContext(ctx).Model(&model.City{}).Where("id = ?", cityId).Count(&cityCount).Error; err != nil {
+		return err
+	}
+	if cityCount == 0 {
+		return ErrCityNotFound
+	}
+
+	var linkCount int64
+	if err := r.db.WithContext(ctx).
+		Model(&model.UserCity{}).
+		Where("user_id = ? AND city_id = ?", id, cityId).
+		Count(&linkCount).Error; err != nil {
+		return err
+	}
+	if linkCount > 0 {
+		return ErrCityAlreadyAdded
+	}
+
+	return r.db.WithContext(ctx).Create(&model.UserCity{UserID: id, CityID: cityId}).Error
+}
+
+func (r *userRepository) ListCities(ctx context.Context, id uint) ([]model.City, error) {
+	var userCount int64
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Count(&userCount).Error; err != nil {
+		return nil, err
+	}
+	if userCount == 0 {
+		return nil, ErrUserNotFound
+	}
+
+	var cities []model.City
+	if err := r.db.WithContext(ctx).
+		Table(model.City{}.TableName()).
+		Select("cities.*").
+		Joins("JOIN users_cities uc ON uc.city_id = cities.id").
+		Where("uc.user_id = ?", id).
+		Order("cities.id ASC").
+		Scan(&cities).Error; err != nil {
+		return nil, err
+	}
+
+	return cities, nil
+}
+
+func (r *userRepository) DeleteCity(ctx context.Context, id uint, cityId uint) error {
+	var userCount int64
+	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Count(&userCount).Error; err != nil {
+		return err
+	}
+	if userCount == 0 {
+		return ErrUserNotFound
+	}
+
+	result := r.db.WithContext(ctx).Where("user_id = ? AND city_id = ?", id, cityId).Delete(&model.UserCity{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrCityNotFound
+	}
+
+	return nil
 }

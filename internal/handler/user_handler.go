@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"gorm-users-crud/internal/dto"
+	"gorm-users-crud/internal/repository"
 	"gorm-users-crud/internal/service"
 
 	"github.com/go-chi/chi/v5"
@@ -91,7 +92,7 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.service.Update(r.Context(), id, request)
+	response, err := h.service.UpdateUser(r.Context(), id, request)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -107,7 +108,7 @@ func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = h.service.Delete(r.Context(), id); err != nil {
+	if err = h.service.DeleteUser(r.Context(), id); err != nil {
 		h.handleError(w, err)
 		return
 	}
@@ -136,14 +137,57 @@ func (h *UserHandler) AddCity(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
+func (h *UserHandler) ListCities(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"))
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	response, err := h.service.ListCities(r.Context(), id)
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, response)
+}
+
+func (h *UserHandler) DeleteCity(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"))
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	cityID, err := parseID(chi.URLParam(r, "city_id"))
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid city id")
+		return
+	}
+
+	if err = h.service.DeleteCity(r.Context(), id, cityID); err != nil {
+		h.handleError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *UserHandler) handleError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrValidation):
 		respondError(w, http.StatusBadRequest, "email, password_hash, first_name and last_name are required")
+	case errors.Is(err, service.ErrInvalidCityID):
+		respondError(w, http.StatusBadRequest, "invalid city id")
 	case errors.Is(err, service.ErrEmailExists):
 		respondError(w, http.StatusConflict, "email already exists")
 	case errors.Is(err, service.ErrUserNotFound):
 		respondError(w, http.StatusNotFound, "user not found")
+	case errors.Is(err, service.ErrCityNotFound):
+		respondError(w, http.StatusNotFound, "city not found")
+	case errors.Is(err, repository.ErrCityAlreadyAdded):
+		respondError(w, http.StatusConflict, "city already added")
 	default:
 		respondError(w, http.StatusInternalServerError, "internal server error")
 	}

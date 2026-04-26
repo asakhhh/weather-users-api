@@ -29,3 +29,8 @@ type UserResponse struct {
 type AddCityRequest struct {
 	CityID uint `json:"city_id"`
 }
+
+type CityResponse struct {
+	ID   uint   `json:"id"`
+	Name string `json:"name"`
+}

@@ -16,6 +16,8 @@ var (
 	ErrUserNotFound  = repository.ErrUserNotFound
 	ErrInvalidUserID = errors.New("invalid user id")
 	ErrCityNotFound  = repository.ErrCityNotFound
+	ErrCityAlreadyAdded = repository.ErrCityAlreadyAdded
+	ErrInvalidCityID    = errors.New("invalid city id")
 )
 
 type UserService interface {
@@ -26,6 +28,8 @@ type UserService interface {
 	DeleteUser(ctx context.Context, id uint) error
 
 	AddCity(ctx context.Context, id uint, request dto.AddCityRequest) error
+	ListCities(ctx context.Context, id uint) ([]dto.CityResponse, error)
+	DeleteCity(ctx context.Context, id uint, cityId uint) error
 }
 
 type userService struct {
@@ -135,17 +139,31 @@ func (s *userService) DeleteUser(ctx context.Context, id uint) error {
 }
 
 func (s *userService) AddCity(ctx context.Context, id uint, request dto.AddCityRequest) error {
-	exists, err := s.repo.ExistsCityById(ctx, request.CityID)
-	if err != nil {
-		return err
+	if request.CityID == 0 {
+		return ErrInvalidCityID
 	}
-	if !exists {
-		return ErrCityNotFound
-	}
+	return s.repo.AddCity(ctx, id, request.CityID)
+}
 
-	if err = s.repo.AddCity(ctx, id, request.CityID); err != nil {
+func (s *userService) ListCities(ctx context.Context, id uint) ([]dto.CityResponse, error) {
+	cities, err := s.repo.ListCities(ctx, id)
+	if err != nil {
 		return nil, err
 	}
+
+	result := make([]dto.CityResponse, 0, len(cities))
+	for _, city := range cities {
+		result = append(result, dto.CityResponse{ID: city.ID, Name: city.Name})
+	}
+
+	return result, nil
+}
+
+func (s *userService) DeleteCity(ctx context.Context, id uint, cityId uint) error {
+	if cityId == 0 {
+		return ErrInvalidCityID
+	}
+	return s.repo.DeleteCity(ctx, id, cityId)
 }
 
 func validateCreateRequest(request dto.CreateUserRequest) error {
