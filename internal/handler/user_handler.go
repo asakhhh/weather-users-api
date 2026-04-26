@@ -23,11 +23,14 @@ func NewUserHandler(service service.UserService) *UserHandler {
 
 func (h *UserHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/users", func(r chi.Router) {
+		// users
 		r.Post("/", h.CreateUser)
 		r.Get("/", h.ListUsers)
 		r.Get("/{id}", h.GetUserByID)
 		r.Put("/{id}", h.UpdateUser)
 		r.Delete("/{id}", h.DeleteUser)
+
+		// cities
 		r.Post("/{id}/cities", h.AddCity)
 		r.Get("/{id}/cities", h.ListCities)
 		r.Delete("/{id}/cities/{city_id}", h.DeleteCity)
@@ -196,7 +199,7 @@ func (h *UserHandler) GetUserWeatherHistory(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	limit := 10
+	limit := 0
 	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
 		parsedLimit, parseErr := strconv.Atoi(rawLimit)
 		if parseErr != nil || parsedLimit < 1 {
@@ -206,8 +209,18 @@ func (h *UserHandler) GetUserWeatherHistory(w http.ResponseWriter, r *http.Reque
 		limit = parsedLimit
 	}
 
-	response, err := h.service.GetUserWeatherHistory(r.Context(), id, r.URL.Query().Get("city"), limit)
-	if err != nil {
+	offset := 0
+	if rawOffset := r.URL.Query().Get("offset"); rawOffset != "" {
+		parsedOffset, parseErr := strconv.Atoi(rawOffset)
+		if parseErr != nil || parsedOffset < 0 {
+			respondError(w, http.StatusBadRequest, "invalid offset")
+			return
+		}
+		offset = parsedOffset
+	}
+
+	response, err := h.service.GetUserWeatherHistory(r.Context(), id, r.URL.Query().Get("city"), limit, offset)
+		if err != nil {
 		h.handleError(w, err)
 		return
 	}

@@ -26,7 +26,7 @@ type UserRepository interface {
 	ListCities(ctx context.Context, id uint) ([]model.City, error)
 	DeleteCity(ctx context.Context, id uint, cityId uint) error
 	CreateWeatherHistory(ctx context.Context, history []model.WeatherHistory) error
-	ListWeatherHistory(ctx context.Context, userID uint, city string, limit int) ([]model.WeatherHistory, error)
+	ListWeatherHistory(ctx context.Context, userID uint, city string, limit int, offset int) ([]model.WeatherHistory, error)
 }
 
 type userRepository struct {
@@ -193,7 +193,7 @@ func (r *userRepository) CreateWeatherHistory(ctx context.Context, history []mod
 	return r.db.WithContext(ctx).Create(&history).Error
 }
 
-func (r *userRepository) ListWeatherHistory(ctx context.Context, userID uint, city string, limit int) ([]model.WeatherHistory, error) {
+func (r *userRepository) ListWeatherHistory(ctx context.Context, userID uint, city string, limit int, offset int) ([]model.WeatherHistory, error) {
 	var userCount int64
 	if err := r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Count(&userCount).Error; err != nil {
 		return nil, err
@@ -206,9 +206,15 @@ func (r *userRepository) ListWeatherHistory(ctx context.Context, userID uint, ci
 	if city != "" {
 		query = query.Where("LOWER(city) = LOWER(?)", city)
 	}
+	if offset > 0 {
+		query = query.Offset(offset)
+	}
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
 
 	var history []model.WeatherHistory
-	if err := query.Order("requested_at DESC").Limit(limit).Find(&history).Error; err != nil {
+	if err := query.Order("requested_at DESC").Find(&history).Error; err != nil {
 		return nil, err
 	}
 

@@ -33,7 +33,7 @@ type UserService interface {
 	ListCities(ctx context.Context, id uint) ([]dto.CityResponse, error)
 	DeleteCity(ctx context.Context, id uint, cityId uint) error
 	GetUserWeather(ctx context.Context, id uint) ([]dto.UserCityWeatherResponse, error)
-	GetUserWeatherHistory(ctx context.Context, id uint, city string, limit int) ([]dto.WeatherHistoryResponse, error)
+	GetUserWeatherHistory(ctx context.Context, id uint, city string, limit int, offset int) ([]dto.WeatherHistoryResponse, error)
 }
 
 type userService struct {
@@ -223,12 +223,8 @@ func (s *userService) GetUserWeather(ctx context.Context, id uint) ([]dto.UserCi
 	return result, nil
 }
 
-func (s *userService) GetUserWeatherHistory(ctx context.Context, id uint, city string, limit int) ([]dto.WeatherHistoryResponse, error) {
-	if limit < 1 {
-		limit = 10
-	}
-
-	history, err := s.repo.ListWeatherHistory(ctx, id, city, limit)
+func (s *userService) GetUserWeatherHistory(ctx context.Context, id uint, city string, limit int, offset int) ([]dto.WeatherHistoryResponse, error) {
+	history, err := s.repo.ListWeatherHistory(ctx, id, city, limit, offset)
 	if err != nil {
 		return nil, err
 	}

@@ -29,7 +29,7 @@ func main() {
 	}
 
 	userRepo := repository.NewUserRepository(db)
-	weatherClient := client.NewWeatherClient(&http.Client{Timeout: 10 * time.Second})
+	weatherClient := client.NewWeatherClient(&http.Client{Timeout: 60 * time.Second})
 	userService := service.NewUserService(userRepo, weatherClient)
 	userHandler := appHandler.NewUserHandler(userService)
 
