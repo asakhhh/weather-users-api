@@ -1,30 +1,43 @@
 # GORM Users CRUD
 
-Учебный REST-сервис на Go для работы с пользователями через `GORM` и `PostgreSQL`.
+Учебный REST-сервис на Go для работы с пользователями, городами и погодой через `GORM` и `PostgreSQL` с JWT-аутентификацией.
 
 ## Что внутри
-- REST CRUD для сущности `users`
+- JWT auth: register/login + middleware
+- роли пользователей: `user`, `admin`
+- защищённые endpoint'ы через `Authorization: Bearer <token>`
 - `chi` как HTTP router
 - `GORM` как ORM
 - PostgreSQL
 - soft delete через `gorm.DeletedAt`
-- AutoMigrate для таблицы `users`
+- AutoMigrate для таблиц `users`, `cities`, `users_cities`, `weather_history`
 - `docker-compose` для локального запуска PostgreSQL
 
 ## REST API
-- `POST /api/v1/users` — создать пользователя
-- `GET /api/v1/users` — получить список пользователей
-- `GET /api/v1/users/{id}` — получить пользователя по id
-- `PUT /api/v1/users/{id}` — обновить пользователя
-- `DELETE /api/v1/users/{id}` — удалить пользователя (soft delete)
+- Публичные:
+  - `POST /api/v1/auth/register` — регистрация пользователя (bcrypt hash + unique email)
+  - `POST /api/v1/auth/login` — логин, выдаёт `access_token` (JWT)
+- Защищённые (JWT, `user_id` берётся из токена):
+  - `GET /api/v1/users/me` — данные текущего пользователя
+  - `POST /api/v1/cities` — добавить город текущему пользователю
+  - `GET /api/v1/cities` — список городов текущего пользователя
+  - `DELETE /api/v1/cities/{city_id}` — удалить город у текущего пользователя
+  - `GET /api/v1/weather` — получить текущую погоду по городам пользователя
+  - `GET /api/v1/weather/history` — история запросов погоды текущего пользователя
+- Только для `admin`:
+  - `GET /api/v1/users` — список пользователей
+  - `GET /api/v1/users/{id}` — пользователь по id
+  - `DELETE /api/v1/users/{id}` — удалить пользователя (soft delete)
 - `GET /health` — healthcheck
 
-## Почему это похоже на нормальный REST-дизайн
-- используются существительные, а не глаголы в URL
-- коллекция: `/users`
-- один ресурс: `/users/{id}`
-- корректные HTTP-методы: `POST`, `GET`, `PUT`, `DELETE`
-- корректные HTTP-коды: `201`, `200`, `204`, `400`, `404`, `409`, `500`
+## Поток запроса
+`Request -> AuthMiddleware -> Handler -> Service -> Repository`
+
+`AuthMiddleware`:
+1. читает `Authorization` header
+2. валидирует JWT (signature + `exp`)
+3. парсит claims (`user_id`, `email`, `role`, `exp`)
+4. кладёт пользователя в `context`
 
 ## Структура проекта
 ```text
@@ -42,73 +55,72 @@ db/init
 
 ## Подготовка окружения
 1. Скопируй `.env.example` в `.env`
-2. Подними PostgreSQL:
+2. Укажи JWT настройки:
+   - `JWT_SECRET` (обязателен)
+   - `JWT_TTL_MIN` (время жизни access token в минутах)
+3. Подними PostgreSQL:
 ```bash
 docker compose up -d
 ```
-3. Установи зависимости:
+4. Установи зависимости:
 ```bash
 go mod tidy
 ```
-4. Запусти сервис:
+5. Запусти сервис:
 ```bash
 go run ./cmd/api
 ```
 
 ## Примеры запросов
 
-### Создание пользователя
+### Register
 ```bash
-curl -X POST http://localhost:8080/api/v1/users \
+curl -X POST http://localhost:8080/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{
-    "email":"admin@example.com",
-    "password_hash":"$2a$10$examplehash",
-    "first_name":"Admin",
-    "last_name":"User",
-    "is_active":true
+    "email":"user@example.com",
+    "password":"secret123",
+    "first_name":"John",
+    "last_name":"Doe",
+    "role":"user"
   }'
 ```
 
-### Получение списка пользователей
+### Login
 ```bash
-curl http://localhost:8080/api/v1/users
-```
-
-### Получение пользователя по id
-```bash
-curl http://localhost:8080/api/v1/users/1
-```
-
-### Обновление пользователя
-```bash
-curl -X PUT http://localhost:8080/api/v1/users/1 \
+curl -X POST http://localhost:8080/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{
-    "email":"admin.updated@example.com",
-    "password_hash":"$2a$10$newhash",
-    "first_name":"Admin",
-    "last_name":"Updated",
-    "is_active":true
+    "email":"user@example.com",
+    "password":"secret123"
   }'
 ```
 
-### Удаление пользователя
+### Получение `users/me` (JWT required)
 ```bash
-curl -X DELETE http://localhost:8080/api/v1/users/1
+curl http://localhost:8080/api/v1/users/me \
+  -H "Authorization: Bearer <access_token>"
+```
+
+### Добавить город текущему пользователю
+```bash
+curl -X POST http://localhost:8080/api/v1/cities \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <access_token>" \
+  -d '{
+    "city_id": 1
+  }'
+```
+
+### Admin-only: список пользователей
+```bash
+curl http://localhost:8080/api/v1/users \
+  -H "Authorization: Bearer <admin_access_token>"
 ```
 
 ## Особенности реализации
-### Soft delete
-При удалении запись не удаляется физически. `GORM` проставляет `deleted_at`, а обычные запросы автоматически не возвращают удалённые записи.
-
-### Уникальность email
-Для поля `email` добавлен уникальный индекс только для активных записей с условием `deleted_at IS NULL`.
-
-### Что можно улучшить
-- добавить `PATCH`
-- вынести миграции в `golang-migrate`
-- добавить unit/integration tests
-- добавить логирование через `zap`
-- добавить конфигурацию graceful shutdown
-- хешировать пароль на уровне сервиса, а не принимать `password_hash` извне
+- Пароли не хранятся в plain text, используются bcrypt hash
+- JWT secret берётся из env (`JWT_SECRET`)
+- Валидируются подпись и срок жизни токена (`exp`)
+- Для поля `email` добавлен уникальный индекс для не удалённых записей (`deleted_at IS NULL`)
+- Soft delete реализован через `gorm.DeletedAt`
