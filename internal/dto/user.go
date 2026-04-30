@@ -19,6 +19,7 @@ type UpdateUserRequest struct {
 type UserResponse struct {
 	ID        uint   `json:"id"`
 	Email     string `json:"email"`
+	Role      string `json:"role"`
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
 	IsActive  bool   `json:"is_active"`

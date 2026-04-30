@@ -54,6 +54,9 @@ func (s *authService) Register(ctx context.Context, request dto.RegisterRequest)
 	if role == "" {
 		role = "user"
 	}
+	if role != "user" && role != "admin" {
+		return ErrAuthValidation
+	}
 
 	user := &model.User{
 		Email:        email,

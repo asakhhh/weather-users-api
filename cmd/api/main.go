@@ -49,7 +49,16 @@ func main() {
 
 	r.Route("/api/v1", func(api chi.Router) {
 		authHandler.RegisterRoutes(api)
-		userHandler.RegisterRoutes(api)
+
+		api.Group(func(protected chi.Router) {
+			protected.Use(appMiddleware.AuthMiddleware(jwtManager))
+			userHandler.RegisterProtectedRoutes(protected)
+
+			protected.Group(func(admin chi.Router) {
+				admin.Use(appMiddleware.RequireRole("admin"))
+				userHandler.RegisterAdminRoutes(admin)
+			})
+		})
 	})
 
 	addr := ":" + cfg.AppPort

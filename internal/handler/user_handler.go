@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"gorm-users-crud/internal/dto"
+	appMiddleware "gorm-users-crud/internal/middleware"
 	"gorm-users-crud/internal/repository"
 	"gorm-users-crud/internal/service"
 
@@ -21,38 +22,19 @@ func NewUserHandler(service service.UserService) *UserHandler {
 	return &UserHandler{service: service}
 }
 
-func (h *UserHandler) RegisterRoutes(r chi.Router) {
-	r.Route("/users", func(r chi.Router) {
-		// users
-		r.Post("/", h.CreateUser)
-		r.Get("/", h.ListUsers)
-		r.Get("/{id}", h.GetUserByID)
-		r.Put("/{id}", h.UpdateUser)
-		r.Delete("/{id}", h.DeleteUser)
-
-		// cities
-		r.Post("/{id}/cities", h.AddCity)
-		r.Get("/{id}/cities", h.ListCities)
-		r.Delete("/{id}/cities/{city_id}", h.DeleteCity)
-		r.Get("/{id}/weather", h.GetUserWeather)
-		r.Get("/{id}/weather/history", h.GetUserWeatherHistory)
-	})
+func (h *UserHandler) RegisterProtectedRoutes(r chi.Router) {
+	r.Get("/users/me", h.GetMe)
+	r.Post("/cities", h.AddCity)
+	r.Get("/cities", h.ListCities)
+	r.Delete("/cities/{city_id}", h.DeleteCity)
+	r.Get("/weather", h.GetUserWeather)
+	r.Get("/weather/history", h.GetUserWeatherHistory)
 }
 
-func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
-	var request dto.CreateUserRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-
-	response, err := h.service.CreateUser(r.Context(), request)
-	if err != nil {
-		h.handleError(w, err)
-		return
-	}
-
-	respondJSON(w, http.StatusCreated, response)
+func (h *UserHandler) RegisterAdminRoutes(r chi.Router) {
+	r.Get("/users", h.ListUsers)
+	r.Get("/users/{id}", h.GetUserByID)
+	r.Delete("/users/{id}", h.DeleteUser)
 }
 
 func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
@@ -81,20 +63,14 @@ func (h *UserHandler) GetUserByID(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, response)
 }
 
-func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"))
+func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	user, err := appMiddleware.UserFromContext(r.Context())
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid id")
+		respondError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
-	var request dto.UpdateUserRequest
-	if err = json.NewDecoder(r.Body).Decode(&request); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-
-	response, err := h.service.UpdateUser(r.Context(), id, request)
+	response, err := h.service.GetUserByID(r.Context(), user.ID)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -119,19 +95,19 @@ func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) AddCity(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"))
+	user, err := appMiddleware.UserFromContext(r.Context())
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid id")
+		respondError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
 	var request dto.AddCityRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err = json.NewDecoder(r.Body).Decode(&request); err != nil {
 		respondError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	if err = h.service.AddCity(r.Context(), id, request); err != nil {
+	if err = h.service.AddCity(r.Context(), user.ID, request); err != nil {
 		h.handleError(w, err)
 		return
 	}
@@ -140,13 +116,13 @@ func (h *UserHandler) AddCity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) ListCities(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"))
+	user, err := appMiddleware.UserFromContext(r.Context())
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid id")
+		respondError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
-	response, err := h.service.ListCities(r.Context(), id)
+	response, err := h.service.ListCities(r.Context(), user.ID)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -156,9 +132,9 @@ func (h *UserHandler) ListCities(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) DeleteCity(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"))
+	user, err := appMiddleware.UserFromContext(r.Context())
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid id")
+		respondError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
@@ -168,7 +144,7 @@ func (h *UserHandler) DeleteCity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = h.service.DeleteCity(r.Context(), id, cityID); err != nil {
+	if err = h.service.DeleteCity(r.Context(), user.ID, cityID); err != nil {
 		h.handleError(w, err)
 		return
 	}
@@ -177,13 +153,13 @@ func (h *UserHandler) DeleteCity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) GetUserWeather(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"))
+	user, err := appMiddleware.UserFromContext(r.Context())
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid id")
+		respondError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
-	response, err := h.service.GetUserWeather(r.Context(), id)
+	response, err := h.service.GetUserWeather(r.Context(), user.ID)
 	if err != nil {
 		h.handleError(w, err)
 		return
@@ -193,9 +169,9 @@ func (h *UserHandler) GetUserWeather(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) GetUserWeatherHistory(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"))
+	user, err := appMiddleware.UserFromContext(r.Context())
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid id")
+		respondError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
@@ -219,8 +195,8 @@ func (h *UserHandler) GetUserWeatherHistory(w http.ResponseWriter, r *http.Reque
 		offset = parsedOffset
 	}
 
-	response, err := h.service.GetUserWeatherHistory(r.Context(), id, r.URL.Query().Get("city"), limit, offset)
-		if err != nil {
+	response, err := h.service.GetUserWeatherHistory(r.Context(), user.ID, r.URL.Query().Get("city"), limit, offset)
+	if err != nil {
 		h.handleError(w, err)
 		return
 	}

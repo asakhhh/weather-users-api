@@ -13,11 +13,11 @@ import (
 )
 
 var (
-	ErrValidation    = errors.New("validation error")
-	ErrEmailExists   = errors.New("email already exists")
-	ErrUserNotFound  = repository.ErrUserNotFound
-	ErrInvalidUserID = errors.New("invalid user id")
-	ErrCityNotFound  = repository.ErrCityNotFound
+	ErrValidation       = errors.New("validation error")
+	ErrEmailExists      = errors.New("email already exists")
+	ErrUserNotFound     = repository.ErrUserNotFound
+	ErrInvalidUserID    = errors.New("invalid user id")
+	ErrCityNotFound     = repository.ErrCityNotFound
 	ErrCityAlreadyAdded = repository.ErrCityAlreadyAdded
 	ErrInvalidCityID    = errors.New("invalid city id")
 )
@@ -266,6 +266,7 @@ func toUserResponse(user model.User) dto.UserResponse {
 	return dto.UserResponse{
 		ID:        user.ID,
 		Email:     user.Email,
+		Role:      user.Role,
 		FirstName: user.FirstName,
 		LastName:  user.LastName,
 		IsActive:  user.IsActive,

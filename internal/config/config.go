@@ -23,7 +23,7 @@ func Load() Config {
 	cfg := Config{
 		AppPort:    getEnv("APP_PORT", "8080"),
 		AppEnv:     getEnv("APP_ENV", "local"),
-		JWTSecret:  getEnv("JWT_SECRET", "change-me-secret"),
+		JWTSecret:  getEnv("JWT_SECRET", "test-secret"),
 		JWTTTLMin:  getEnvAsInt("JWT_TTL_MIN", 30),
 		DBHost:     getEnv("DB_HOST", "localhost"),
 		DBPort:     getEnv("DB_PORT", "5432"),
