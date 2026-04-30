@@ -17,6 +17,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user *model.User) error
 	List(ctx context.Context) ([]model.User, error)
 	GetByID(ctx context.Context, id uint) (*model.User, error)
+	GetByEmail(ctx context.Context, email string) (*model.User, error)
 	Update(ctx context.Context, user *model.User) error
 	Delete(ctx context.Context, id uint) error
 	ExistsByEmail(ctx context.Context, email string, excludeID uint) (bool, error)
@@ -59,6 +60,17 @@ func (r *userRepository) GetByID(ctx context.Context, id uint) (*model.User, err
 		return nil, err
 	}
 
+	return &user, nil
+}
+
+func (r *userRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
+	var user model.User
+	if err := r.db.WithContext(ctx).Where("LOWER(email) = LOWER(?)", email).First(&user).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
 	return &user, nil
 }
 

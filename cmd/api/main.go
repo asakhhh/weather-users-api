@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"gorm-users-crud/internal/auth"
 	"gorm-users-crud/internal/client"
 	"gorm-users-crud/internal/config"
 	"gorm-users-crud/internal/database"
@@ -31,7 +32,10 @@ func main() {
 	userRepo := repository.NewUserRepository(db)
 	weatherClient := client.NewWeatherClient(&http.Client{Timeout: 60 * time.Second})
 	userService := service.NewUserService(userRepo, weatherClient)
+	jwtManager := auth.NewJWTManager(cfg.JWTSecret, time.Duration(cfg.JWTTTLMin)*time.Minute)
+	authService := service.NewAuthService(userRepo, jwtManager)
 	userHandler := appHandler.NewUserHandler(userService)
+	authHandler := appHandler.NewAuthHandler(authService)
 
 	r := chi.NewRouter()
 	r.Use(chiMiddleware.RequestID)
@@ -44,6 +48,7 @@ func main() {
 	})
 
 	r.Route("/api/v1", func(api chi.Router) {
+		authHandler.RegisterRoutes(api)
 		userHandler.RegisterRoutes(api)
 	})
 
